@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="color-scheme" content="dark"/>
+<link rel="icon" href="data:,"/>
+<title>手势圣诞树</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@500;700;900&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<style>
+:root{--bg:#06120e;--bg2:#0a1f18;--gold:#f5c86b;--gold2:#ffe9a8;--red:#e63946;--green:#2ecc8a;--card:#0f2a20;--line:rgba(255,233,168,.22);--text:#fff8e7;--muted:#b9c9bf;--bottom-padding:0px}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font-family:"Noto Sans SC",system-ui,sans-serif;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));overflow-x:hidden}
+button,select,input,textarea{font:inherit}button,select,input:not([type=file]){min-height:44px}
+.hand{font-family:"Ma Shan Zheng",cursive}.serif{font-family:"Noto Serif SC",serif}
+/* ===== STAGE : mobile portrait fullscreen first ===== */
+.stage{position:relative;width:100%;height:100dvh;min-height:620px;max-height:980px;background:radial-gradient(130% 80% at 50% -10%,#14402a 0%,#0a2619 34%,#051423 62%,#02060f 100%);overflow:hidden}
+.stage::before{content:"";position:absolute;inset:0;background:radial-gradient(420px 420px at 18% 28%,rgba(255,62,142,.07),transparent 62%),radial-gradient(460px 460px at 84% 30%,rgba(0,194,255,.06),transparent 62%),radial-gradient(520px 520px at 50% 78%,rgba(255,197,66,.05),transparent 62%),radial-gradient(300px 300px at 78% 72%,rgba(124,58,237,.05),transparent 60%);pointer-events:none;z-index:1}
+.stage::after{content:"";position:absolute;left:50%;top:46%;width:118vw;height:118vw;transform:translate(-50%,-50%);background:conic-gradient(from 0deg,transparent 0deg,rgba(255,233,168,.05) 12deg,transparent 24deg,transparent 48deg,rgba(127,216,255,.05) 60deg,transparent 72deg,transparent 110deg,rgba(255,105,180,.045) 122deg,transparent 134deg,transparent 180deg,rgba(255,233,168,.05) 194deg,transparent 206deg,transparent 250deg,rgba(46,255,143,.05) 262deg,transparent 274deg,transparent 320deg,rgba(255,233,168,.04) 332deg,transparent 344deg);pointer-events:none;z-index:1;animation:rays 46s linear infinite}
+@keyframes rays{to{transform:translate(-50%,-50%) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.stage::after{animation:none}}
+#treeCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;z-index:2}
+.glow-orb{position:absolute;border-radius:50%;filter:blur(2px);pointer-events:none;z-index:1;opacity:.28}
+.merry-script{font-family:"Great Vibes","Ma Shan Zheng",cursive;font-size:clamp(34px,10vw,54px);line-height:1.05;background:linear-gradient(180deg,#fff7c2 8%,#ffd94d 38%,#f5a623 62%,#ffe9a8 88%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px rgba(255,201,64,.85)) drop-shadow(0 3px 18px rgba(0,0,0,.55));letter-spacing:.02em;margin-top:2px}
+.snow{position:absolute;inset:0;pointer-events:none;opacity:.85;z-index:3}
+.topbar{position:absolute;top:0;left:0;right:0;padding:14px 14px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;z-index:5;pointer-events:none}
+.topbar>*{pointer-events:auto}
+.live-dot{display:inline-flex;align-items:center;gap:7px;background:rgba(0,0,0,.45);border:1px solid var(--line);backdrop-filter:blur(10px);padding:8px 11px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.06em}
+.live-dot i{width:8px;height:8px;border-radius:50%;background:#ff3b4e;box-shadow:0 0 0 5px rgba(255,59,78,.18);display:block}
+.cam-wrap{width:86px;text-align:center}
+#camPreview{width:86px;height:112px;object-fit:cover;border-radius:16px;border:2px solid rgba(255,255,255,.75);background:#111;display:none;transform:scaleX(-1)}
+.cam-label{font-size:11px;color:#ffe9a8;margin-top:5px;background:rgba(0,0,0,.45);border-radius:999px;padding:4px 6px;display:none}
+.headline{position:absolute;top:64px;left:0;right:0;text-align:center;z-index:4;pointer-events:none;padding:0 18px}
+.headline .for{font-size:13px;letter-spacing:.28em;color:var(--gold2)}
+.headline h1{font-family:"Ma Shan Zheng",cursive;font-weight:400;font-size:clamp(34px,9.5vw,50px);line-height:1;margin:2px 0 2px;text-shadow:0 0 18px rgba(255,201,64,.45),0 4px 30px rgba(0,0,0,.6)}
+.headline p{margin:0;color:#e8f0e9;font-size:14px;line-height:1.6}
+.headline p b{color:var(--gold2)}
+/* photo cards floating */
+.photo-card{position:absolute;z-index:4;width:86px;background:#fff;color:#1a1a1a;border-radius:10px;padding:6px 6px 8px;box-shadow:0 14px 30px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.7),0 0 22px rgba(255,201,64,.35);cursor:pointer;border:0;text-align:left;transition:transform .35s}
+.photo-card img,.photo-card .art{width:100%;height:78px;object-fit:cover;border-radius:6px;display:block}
+.photo-card span{display:block;font-size:11px;font-weight:700;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc1{left:12px;top:34%;transform:rotate(-8deg)}.pc2{right:12px;top:40%;transform:rotate(7deg);width:78px}.pc3{right:18px;top:62%;transform:rotate(-5deg);width:72px}
+.photo-card:active{transform:scale(.96)}
+.photo-card.grabbed{outline:3px solid var(--gold)}
+/* gesture status */
+.gesture-bar{position:absolute;left:12px;right:12px;bottom:158px;z-index:6;display:flex;gap:8px}
+.gesture-pill{flex:1;background:rgba(3,12,9,.72);border:1px solid var(--line);backdrop-filter:blur(12px);border-radius:16px;padding:10px 12px}
+.gesture-pill small{display:block;color:var(--muted);font-size:11px;letter-spacing:.12em}
+.gesture-pill strong{display:block;font-size:15px;margin-top:2px}
+.gesture-pill strong em{font-style:normal;color:var(--gold)}
+.meter{height:6px;background:rgba(255,255,255,.14);border-radius:99px;margin-top:8px;overflow:hidden}.meter i{display:block;height:100%;width:8%;background:linear-gradient(90deg,var(--green),var(--gold));border-radius:99px;transition:width .25s}
+/* bottom touch controls - big, thumb friendly */
+.dock{position:absolute;left:0;right:0;bottom:0;z-index:7;padding:10px 12px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:linear-gradient(transparent,rgba(0,0,0,.72) 28%)}
+.dock-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.dock-btn{border:1px solid var(--line);background:rgba(255,255,255,.10);backdrop-filter:blur(12px);color:#fff;border-radius:16px;padding:10px 4px 9px;cursor:pointer;min-height:58px}
+.dock-btn b{display:block;font-size:14px}.dock-btn span{display:block;font-size:11px;color:#d6e2d9;margin-top:2px}
+.dock-btn.active{background:var(--gold);color:#231a05;border-color:var(--gold)}.dock-btn.active span{color:#5a4510}
+.dock-btn.primary{background:var(--red);border-color:#ff7a86}
+.dock-sub{display:flex;gap:8px;margin-top:8px}
+.dock-sub button{flex:1;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(0,0,0,.45);color:#fff;padding:9px 6px;cursor:pointer;font-size:13px;font-weight:700;min-height:40px}
+.scroll-hint{text-align:center;font-size:11px;color:rgba(255,255,255,.65);margin-top:8px;letter-spacing:.18em}
+/* sections below stage */
+.wrap{max-width:720px;margin:0 auto;padding:20px 16px 34px}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin-bottom:14px}
+.sec h2{font-family:"Noto Serif SC",serif;font-size:21px;margin:0 0 6px}.sec h2 span{color:var(--gold)}
+.sec p.lead{color:var(--muted);font-size:14px;line-height:1.7;margin:0 0 14px}
+label.fl{display:block;font-size:13px;font-weight:700;margin:14px 0 6px}label.fl small{color:var(--muted);font-weight:400}
+input[type=text],textarea,select{width:100%;background:#081a13;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:11px 12px}
+textarea{resize:vertical}
+.gifts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gift-opt{border:1.5px solid rgba(255,255,255,.16);background:#081a13;border-radius:14px;padding:12px;cursor:pointer;color:#fff;text-align:left;min-height:56px}
+.gift-opt b{display:block;font-size:15px}.gift-opt span{font-size:12px;color:var(--muted)}
+.gift-opt.sel{border-color:var(--gold);background:#2a2110}
+.btn{width:100%;border:0;border-radius:14px;padding:13px;cursor:pointer;font-weight:900;font-size:15px;min-height:48px}
+.btn-gold{background:var(--gold);color:#241a04}.btn-red{background:var(--red);color:#fff}.btn-ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.25)}
+.ver-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#081a13;padding:6px;border-radius:16px}
+.ver-switch button{border:0;border-radius:12px;background:transparent;color:var(--muted);font-weight:900;cursor:pointer;padding:10px 4px;min-height:44px}
+.ver-switch button.on{background:#fff;color:#0a1f18}
+.locked{opacity:.45;filter:saturate(.4)}
+.price-grid{display:grid;gap:12px}
+@media(min-width:640px){.price-grid{grid-template-columns:1fr 1fr}.stage{max-height:none}}
+.price{border-radius:20px;padding:18px;border:1.5px solid rgba(255,255,255,.16);background:#081a13;position:relative}
+.price.hot{border-color:var(--gold);background:linear-gradient(180deg,#2b2110,#0f2a20)}
+.price .tag{position:absolute;top:-11px;right:14px;background:var(--red);color:#fff;font-size:12px;font-weight:900;padding:5px 10px;border-radius:999px}
+.price .amt{font-size:38px;font-weight:900}.price .amt small{font-size:14px;color:var(--muted);font-weight:400}
+.price ul{list-style:none;margin:12px 0;padding:0}.price li{padding:7px 0 7px 24px;position:relative;font-size:14px;border-bottom:1px dashed rgba(255,255,255,.10)}
+.price li::before{content:"✓";position:absolute;left:2px;color:var(--green);font-weight:900}.price li.no{color:#7d8b81}.price li.no::before{content:"—";color:#7d8b81}
+.steps{display:grid;gap:10px}.step{display:flex;gap:12px;background:#081a13;border-radius:14px;padding:13px}.step n{flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:var(--gold);color:#231a05;display:grid;place-items:center;font-weight:900;font-style:normal}.step b{display:block}.step p{margin:2px 0 0;color:var(--muted);font-size:13px;line-height:1.6}
+.note{font-size:12px;color:var(--muted);line-height:1.7}
+/* modal */
+.modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.78);backdrop-filter:blur(6px);display:none;align-items:flex-end;justify-content:center;padding:0}
+.modal.open{display:flex}
+.sheet{background:#10281d;width:100%;max-width:560px;max-height:88dvh;overflow:auto;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));border:1px solid var(--line)}
+.sheet img.big{width:100%;border-radius:16px;display:block}
+.sheet h3{font-family:"Noto Serif SC",serif;font-size:22px;margin:12px 0 6px}.sheet p{color:var(--muted);line-height:1.7;font-size:14px}
+.gift-visual{height:170px;border-radius:16px;background:radial-gradient(circle at 50% 30%,#ffe9a8,#e63946 58%,#7a1620);display:grid;place-items:center;font-size:64px}
+.toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%) translateY(20px);background:#fff;color:#111;padding:11px 16px;border-radius:999px;font-weight:800;font-size:14px;z-index:60;opacity:0;pointer-events:none;transition:.3s;white-space:nowrap;max-width:92vw}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media(min-width:760px){.stage{height:92dvh}.photo-card{width:110px}.photo-card .art,.photo-card img{height:100px}.pc1{left:6%}.pc2{right:6%}.pc3{right:9%}}
+</style>
+</head>
+<body>
+
+<!-- ============ 竖屏全屏舞台 ============ -->
+<section class="stage" id="stage">
+  <canvas id="treeCanvas"></canvas>
+  <canvas class="snow" id="snowCanvas"></canvas>
+  <div class="glow-orb" style="left:8%;top:26%;width:54px;height:54px;background:radial-gradient(circle at 34% 30%,#fff,#ff5a8a 38%,rgba(255,90,138,0) 72%)"></div>
+  <div class="glow-orb" style="right:9%;top:31%;width:42px;height:42px;background:radial-gradient(circle at 34% 30%,#fff,#38bdf8 38%,rgba(56,189,248,0) 72%)"></div>
+  <div class="glow-orb" style="left:14%;top:58%;width:36px;height:36px;background:radial-gradient(circle at 34% 30%,#fff,#ffd94d 38%,rgba(255,217,77,0) 72%)"></div>
+  <div class="glow-orb" style="right:14%;top:55%;width:62px;height:62px;background:radial-gradient(circle at 34% 30%,#fff,#a78bfa 36%,rgba(167,139,250,0) 72%)"></div>
+
+  <div class="topbar">
+    <div class="live-dot"><i></i> DEMO · 竖屏体验</div>
+    <div class="cam-wrap">
+      <video id="camPreview" playsinline muted></video>
+      <div class="cam-label" id="camLabel">前置摄像头 · 手势识别中</div>
+    </div>
+  </div>
+
+  <div class="headline">
+    <div class="merry-script" aria-hidden="true">Merry Christmas</div>
+    <h1 id="heroName">给小满的圣诞树</h1>
+    <p id="heroMsg">张开手掌，星星散满天；<b>捏合手指</b>，它们聚回成树。</p>
+  </div>
+
+  <!-- 照片卡片：可点按放大，也可手势捏取 -->
+  <button class="photo-card pc1" data-photo="0" aria-label="放大照片卡片一">
+    <span class="art" style="background:linear-gradient(160deg,#f5c86b,#e63946);display:grid;place-items:center;font-size:30px">🎄</span>
+    <span>平安夜合照</span>
+  </button>
+  <button class="photo-card pc2" data-photo="1" aria-label="放大照片卡片二">
+    <span class="art" style="background:linear-gradient(160deg,#7fd8ff,#2b5ea7);display:grid;place-items:center;font-size:30px">❄️</span>
+    <span>第一场雪</span>
+  </button>
+  <button class="photo-card pc3" data-photo="2" aria-label="放大照片卡片三">
+    <span class="art" style="background:linear-gradient(160deg,#ffb3c1,#8e44ad);display:grid;place-items:center;font-size:30px">🎁</span>
+    <span id="pcGiftLabel">藏着礼物</span>
+  </button>
+  <input type="file" id="photoUpload" accept="image/*" hidden>
+
+  <div class="gesture-bar">
+    <div class="gesture-pill">
+      <small>当前手势 / 触摸状态</small>
+      <strong id="gestureText">圣诞树形态 · <em>粒子已聚拢</em></strong>
+      <div class="meter"><i id="morphMeter"></i></div>
+    </div>
+  </div>
+
+  <div class="dock">
+    <div class="dock-row">
+      <button class="dock-btn" id="btnScatter"><b>🖐 张手散开</b><span>粒子变星空</span></button>
+      <button class="dock-btn primary" id="btnGather"><b>🤏 捏合聚回</b><span>星空变圣诞树</span></button>
+      <button class="dock-btn" id="btnGrab"><b>✊ 捏取照片</b><span>放大照片卡片</span></button>
+    </div>
+    <div class="dock-sub">
+      <button id="btnCamera">📷 开前置摄像头做手势</button>
+      <button id="btnMusic">♪ 播放音乐</button>
+      <button id="btnGift">🎁 开礼物</button>
+    </div>
+    <div class="scroll-hint">↓ 下滑定制名字 · 礼物 · 看版本价格</div>
+  </div>
+</section>
+
+<div class="wrap">
+  <!-- 版本切换 -->
+  <section class="sec">
+    <h2>先选版本 <span>· 只有两档</span></h2>
+    <p class="lead">下面是给小红书买家看的演示切换：基础版先好玩，定制版才有名字、照片和礼物。实际售卖时按版本发不同的专属链接。</p>
+    <div class="ver-switch" role="tablist">
+      <button id="verBasic">1.99 基础版</button>
+      <button id="verPro" class="on">6.99 定制版 · 主推</button>
+    </div>
+    <p class="note" id="verNote" style="margin-top:10px">当前是 6.99 定制版演示：人名、祝福语、照片卡片、礼物开盒、音乐全部解锁。</p>
+  </section>
+
+  <!-- 定制 -->
+  <section class="sec" id="customSec">
+    <h2>定制这棵树 <span>· 6.99 版</span></h2>
+    <p class="lead">改完立刻在上面的树上生效 —— 这就是买家打开专属链接看到的样子。</p>
+    <label class="fl">送给谁 <small>显示在树顶标题</small></label>
+    <input type="text" id="inName" value="小满" maxlength="12" placeholder="比如：小满 / 梦滢 / 妈妈">
+    <label class="fl">祝福语</label>
+    <textarea id="inMsg" rows="2" maxlength="60">张开手掌，星星散满天；捏合手指，它们聚回成树。</textarea>
+    <label class="fl">送礼物的人</label>
+    <input type="text" id="inFrom" value="许今" maxlength="12" placeholder="你的名字">
+    <label class="fl">选一份藏进树里的礼物</label>
+    <div class="gifts" id="giftGrid">
+      <button class="gift-opt sel" data-gift="星光项链" data-desc="一条细细的星星项链，灯光下会闪。愿你新的一年，眼里一直有光。"><b>✦ 星光项链</b><span>轻奢感 · 女生最稳</span></button>
+      <button class="gift-opt" data-gift="永生花小夜灯" data-desc="玫瑰永生花罩在玻璃灯里，晚上亮起来像一颗小星球。"><b>✿ 永生花小夜灯</b><span>氛围感 · 摆床头</span></button>
+      <button class="gift-opt" data-gift="旋转音乐盒" data-desc="拧开就响起《Merry Christmas》，木头底座可以刻一句话。"><b>♪ 旋转音乐盒</b><span>仪式感 · 能刻字</span></button>
+      <button class="gift-opt" data-gift="手写信 + 巧克力" data-desc="没有贵重东西，只有一封认真写的信，和一盒你爱吃的巧克力。"><b>✉ 手写信 + 巧克力</b><span>真诚型 · 成本低</span></button>
+    </div>
+    <label class="fl">换一张你们的照片 <small>点舞台上的照片卡片也能放大看</small></label>
+    <button class="btn btn-ghost" id="btnUpload">＋ 上传照片到卡片上</button>
+    <div style="height:10px"></div>
+    <button class="btn btn-gold" id="btnPreviewGift">预览：打开礼物盒</button>
+    <p class="note" style="margin-top:10px">专属链接形式示例：<br>…/tree?<b>name=小满&amp;gift=星光项链&amp;from=许今</b> —— 打开链接的人直接看到定制好的树，不用再填表。买家下单后把名字、祝福、礼物发给店主，店主拼好链接发回即可，不用服务器。</p>
+  </section>
+
+  <!-- 玩法说明 -->
+  <section class="sec">
+    <h2>手势怎么玩 <span>· 摄像头 / 触摸双模式</span></h2>
+    <div class="steps">
+      <div class="step"><n>1</n><div><b>🖐 张开手掌 → 树跟着变大，张满才散成星空</b><p>手慢慢张开，圣诞树会按张开的幅度连续变大（约 62%–145%），状态条实时显示张开百分比和树的大小；完全张满时粒子才飞散成星空。没摄像头时双指在屏幕上撑开，撑多宽树就多大。</p></div></div>
+      <div class="step"><n>2</n><div><b>🤏 捏合 / 握拳 → 树变小并聚回</b><p>手指慢慢收拢，树会跟着变小；拇指捏住食指或握紧拳头，星星飞回聚成一棵小树，树顶星星亮起。触摸兜底：点「捏合聚回」，或双指在屏幕上捏合。</p></div></div>
+      <div class="step"><n>3</n><div><b>✊ 捏取动作 → 放大照片卡片</b><p>在镜头前做捏取动作（或点照片卡片），卡片会被「抓」出来放大，写着你们的照片说明和祝福。定制版有 3 张卡片。</p></div></div>
+    </div>
+    <p class="note" style="margin-top:12px">隐私说明（写给买家看的）：手势识别在手机浏览器本地运行，摄像头画面不上传、不保存。拒绝摄像头权限时自动切触摸模式，照样能玩。</p>
+  </section>
+
+  <!-- 价格 -->
+  <section class="sec" style="background:transparent;border:0;padding:4px">
+    <h2 class="serif" style="font-size:24px;margin-bottom:12px">小红书在售 · 两档</h2>
+    <div class="price-grid">
+      <div class="price">
+        <div class="amt">¥1.99 <small>/ 基础版</small></div>
+        <ul>
+          <li>粒子圣诞树（聚拢形态）</li>
+          <li>张手散开 / 捏合聚回手势</li>
+          <li>触摸捏爆兜底，没摄像头也能玩</li>
+          <li>下雪 + 基础音乐</li>
+          <li class="no">定制人名与祝福语</li>
+          <li class="no">照片卡片与礼物开盒</li>
+        </ul>
+        <button class="btn btn-ghost" data-goto-basic>切到基础版试玩</button>
+      </div>
+      <div class="price hot">
+        <div class="tag">主推 · 送人选这个</div>
+        <div class="amt">¥6.99 <small>/ 定制版</small></div>
+        <ul>
+          <li>包含基础版全部玩法</li>
+          <li><b>定制人名 + 祝福语</b>，写在树上</li>
+          <li><b>3 张照片卡片</b>，捏取放大</li>
+          <li><b>礼物开盒动画</b>，4 种礼物可选</li>
+          <li>专属链接，发给 TA 直接打开</li>
+          <li>圣诞音乐 + 星空写字效果</li>
+        </ul>
+        <button class="btn btn-red" data-goto-pro>切到定制版试玩</button>
+      </div>
+    </div>
+    <p class="note" style="margin-top:12px">演示页说明：本页是 demo，两档在同一页切换体验；正式售卖时基础版链接隐藏定制区，定制版链接带买家名字参数打开。</p>
+  </section>
+</div>
+
+<!-- 照片放大 -->
+<div class="modal" id="photoModal" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <div class="gift-visual" id="photoVisual">🎄</div>
+    <img class="big" id="photoBig" style="display:none" alt="放大的照片卡片">
+    <h3 id="photoTitle">平安夜合照</h3>
+    <p id="photoDesc">被你从星空里捏出来的照片卡片。定制版可以换成买家自己的照片。</p>
+    <button class="btn btn-gold" data-close>放回树上</button>
+  </div>
+</div>
+
+<!-- 礼物 -->
+<div class="modal" id="giftModal" role="dialog" aria-modal="true">
+  <div class="sheet" style="text-align:center">
+    <div class="gift-visual" id="giftEmoji">🎁</div>
+    <h3 id="giftTitle">星光项链</h3>
+    <p id="giftDesc"></p>
+    <p id="giftFrom" style="color:var(--gold);font-weight:700"></p>
+    <button class="btn btn-red" data-close>收好啦，谢谢</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var toastEl=$('toast'),toastT=null;
+function toast(s){toastEl.textContent=s;toastEl.classList.add('show');clearTimeout(toastT);toastT=setTimeout(function(){toastEl.classList.remove('show')},2200)}
+
+/* ---------- state ---------- */
+var state={name:'小满',from:'许今',gift:'星光项链',giftDesc:'一条细细的星星项链，灯光下会闪。愿你新的一年，眼里一直有光。',version:'pro',morph:0,target:0,photoIdx:0,uploadedSrc:null,handOpen:0.45,treeScale:1,targetScale:1,handSeenAt:0,handPresent:false};
+var PHOTOS=[{icon:'🎄',title:'平安夜合照',desc:'被你从星空里捏出来的照片卡片。定制版可以换成买家自己的照片。'},{icon:'❄️',title:'第一场雪',desc:'今年的第一场雪，和最想见的人一起看。'},{icon:'🎁',title:'藏着礼物',desc:'这张卡片连着礼物盒 —— 点开礼物看看里面是什么。'}];
+
+/* ---------- URL params (专属链接) ---------- */
+try{var q=new URLSearchParams(location.search);if(q.get('name'))state.name=q.get('name');if(q.get('from'))state.from=q.get('from');if(q.get('gift'))state.gift=q.get('gift');if(q.get('msg'))$('inMsg').value=q.get('msg');if(q.get('v')==='1')state.version='basic';}catch(e){}
+$('inName').value=state.name;$('inFrom').value=state.from;
+function renderText(){
+  $('heroName').textContent='给'+state.name+'的圣诞树';
+  var m=$('inMsg').value.trim();$('heroMsg').innerHTML='';
+  $('heroMsg').appendChild(document.createTextNode(m||'张开手掌，星星散满天；捏合手指，它们聚回成树。'));
+}
+$('inName').addEventListener('input',function(){state.name=this.value.trim()||'你';renderText()});
+$('inFrom').addEventListener('input',function(){state.from=this.value.trim()});
+$('inMsg').addEventListener('input',renderText);renderText();
+
+/* ---------- Particle tree: Three.js, with Canvas2D fallback if CDN fails ---------- */
+var canvas=$('treeCanvas'),stage=$('stage');
+var USE_THREE=typeof window.THREE!=='undefined';
+/* ---- performance tier: phone-first grading ---- */
+var PERF=(function(){
+  var coarse=false;try{coarse=window.matchMedia('(pointer:coarse)').matches}catch(e){}
+  var w=window.innerWidth||390, cores=navigator.hardwareConcurrency||4, mem=navigator.deviceMemory||4;
+  var dpr=window.devicePixelRatio||1;
+  if(coarse&&(cores<=4||mem<=3||w<380))return{tier:'low',N:4600,orn:110,dust:500,pr:Math.min(dpr,1.4),snow:55};
+  if(coarse||cores<=6)return{tier:'mid',N:6800,orn:190,dust:850,pr:Math.min(dpr,1.7),snow:80};
+  return{tier:'high',N:9200,orn:280,dust:1200,pr:Math.min(dpr,2),snow:100};
+})();
+var FB=null; // fallback particle store
+if(!USE_THREE){
+  var fctx=canvas.getContext('2d');var fp=[];
+  var fpal=['#2eff8f','#00e676','#ffd94d','#ff3d5a','#ff6ec7','#38bdf8','#a78bfa','#fff3b0','#ffffff'];
+  for(var fi=0;fi<3000;fi++){var ft=Math.pow(Math.random(),0.7);fp.push({tx:(Math.random()-.5)*(1-ft)*0.62,fy:ft,ty:0.16+ft*0.62,sx:Math.random(),sy:Math.random(),c:fpal[Math.random()<0.42?Math.floor(Math.random()*2):Math.floor(Math.random()*fpal.length)],r:0.8+Math.random()*2.6,ph:Math.random()*6.28,big:Math.random()<0.06})}
+  FB={ctx:fctx,parts:fp};
+}
+var renderer=null,scene,camera3,geo,mat,points,halo,star,rotY=0,ornGeo,ornMat,ornPoints,dustGeo,dustMat,dustPoints,glowTex,bubbleTex,shaderMats=[];
+var N=PERF.N,treePos,starPos,colArr,curPos,sizeArr,phaseArr,ornN=PERF.orn,ornTree,ornStar,ornCur,ornCol,ornSize,ornPhase;
+function makeGlowTexture(){
+  var c=document.createElement('canvas');c.width=c.height=128;var g=c.getContext('2d');
+  // solid bright core + tight halo: a defined LED-like dot, not a soft smudge.
+  // The previous all-soft gradient is why particles looked pale and blurry.
+  var gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.16,'rgba(255,255,255,.98)');gr.addColorStop(0.34,'rgba(255,255,255,.72)');gr.addColorStop(0.58,'rgba(255,255,255,.26)');gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr;g.fillRect(0,0,128,128);
+  var t=new THREE.CanvasTexture(c);return t;
+}
+function makeBubbleTexture(){
+  var c=document.createElement('canvas');c.width=c.height=128;var g=c.getContext('2d');
+  var gr=g.createRadialGradient(46,42,4,64,64,62);gr.addColorStop(0,'rgba(255,255,255,.62)');gr.addColorStop(0.3,'rgba(255,255,255,.34)');gr.addColorStop(0.68,'rgba(255,255,255,.14)');gr.addColorStop(0.9,'rgba(255,255,255,.30)');gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr;g.beginPath();g.arc(64,64,62,0,6.29);g.fill();
+  g.fillStyle='rgba(255,255,255,.75)';g.beginPath();g.ellipse(44,38,11,6,-0.7,0,6.29);g.fill();
+  return new THREE.CanvasTexture(c);
+}
+function glowMaterial(tex,boost){
+  var m=new THREE.ShaderMaterial({
+    uniforms:{uTime:{value:0},uMap:{value:tex},uPR:{value:PERF.pr},uBoost:{value:boost||1}},
+    vertexShader:'attribute vec3 aColor;attribute float aSize;attribute float aPhase;varying vec3 vC;varying float vT;uniform float uTime;uniform float uPR;void main(){vC=aColor;float tw=0.84+0.30*sin(uTime*2.4+aPhase)*sin(uTime*1.53+aPhase*1.71);vT=tw;vec3 p=position;p.y+=sin(uTime*0.9+aPhase)*0.045;p.x+=cos(uTime*0.7+aPhase*1.3)*0.03;vec4 mv=modelViewMatrix*vec4(p,1.0);gl_PointSize=aSize*tw*uPR*(152.0/max(1.0,-mv.z));gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'uniform sampler2D uMap;uniform float uBoost;varying vec3 vC;varying float vT;void main(){vec4 tx=texture2D(uMap,gl_PointCoord);vec3 col=vC*(0.58+vT*0.36)*uBoost;col=min(col,vec3(1.0));gl_FragColor=vec4(col,tx.a*(0.58+vT*0.30));if(gl_FragColor.a<0.01)discard;}',
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending
+  });
+  m.userData.baseBoost=boost||1;shaderMats.push(m);return m;
+}
+function setMorphLabel(){
+  var pct=Math.round(state.morph*100);
+  $('morphMeter').style.width=(8+pct*0.92)+'%';
+  var scalePct=Math.round(state.treeScale*100);
+  var openPct=Math.round(state.handOpen*100);
+  var handActive=state.handPresent&&(Date.now()-state.handSeenAt<1200);
+  if(state.target===1)$('gestureText').innerHTML='星空形态 · <em>粒子已散开 '+pct+'% · 范围 '+scalePct+'%</em>';
+  else if(handActive)$('gestureText').innerHTML='手势张开 '+openPct+'% · <em>圣诞树 '+scalePct+'% 大小</em>';
+  else if(Math.abs(state.treeScale-1)>0.04)$('gestureText').innerHTML='圣诞树形态 · <em>当前大小 '+scalePct+'%（张手变大 · 捏合变小）</em>';
+  else $('gestureText').innerHTML='圣诞树形态 · <em>'+(pct<8?'粒子已聚拢 · 张开手掌树会变大':'正在聚回 '+(100-pct)+'%')+'</em>';
+}
+function resize(){
+  var w=stage.clientWidth,h=stage.clientHeight;
+  var sc=$('snowCanvas');sc.width=w;sc.height=h;
+  if(USE_THREE&&renderer){renderer.setSize(w,h,false);camera3.aspect=w/h;camera3.updateProjectionMatrix()}
+  else{canvas.width=w;canvas.height=h}
+}
+window.addEventListener('resize',resize);
+if(USE_THREE){
+  try{
+    renderer=new THREE.WebGLRenderer({canvas:canvas,alpha:false,antialias:true,powerPreference:'high-performance'});
+    renderer.setPixelRatio(PERF.pr);
+    renderer.setClearColor(0x04120d,1);
+    scene=new THREE.Scene();
+    scene.background=new THREE.Color(0x04120d);
+    scene.fog=new THREE.FogExp2(0x04120d,0.028);
+    camera3=new THREE.PerspectiveCamera(55,1,0.1,100);camera3.position.set(0,1.6,9.2);camera3.lookAt(0,1.4,0);
+    glowTex=makeGlowTexture();bubbleTex=makeBubbleTexture();
+    treePos=new Float32Array(N*3);starPos=new Float32Array(N*3);colArr=new Float32Array(N*3);curPos=new Float32Array(N*3);sizeArr=new Float32Array(N);phaseArr=new Float32Array(N);
+    // cyber palette: emerald + gold + ruby + pink + ice blue + violet + warm white
+    var palette=[[0.10,1.0,0.55],[0.22,0.85,0.35],[1.0,0.82,0.22],[1.0,0.62,0.08],[1.0,0.16,0.32],[1.0,0.36,0.72],[0.20,0.78,1.0],[0.58,0.44,1.0],[1.0,0.96,0.78],[0.55,1.0,0.92]];
+    var weights=[0.30,0.14,0.16,0.07,0.09,0.06,0.08,0.04,0.05,0.01];
+    function pickColor(){var r=Math.random(),acc=0;for(var k=0;k<weights.length;k++){acc+=weights[k];if(r<=acc)return palette[k]}return palette[0]}
+    for(var i=0;i<N;i++){
+      var isGarland=i%17===0; // spiral light string winding up the tree
+      var tt,yy,rr,aa;
+      if(isGarland){tt=Math.random();aa=tt*30+0.6;rr=(1-tt)*2.62+0.06;yy=-1.9+tt*5.6}
+      else{tt=Math.pow(Math.random(),0.72);yy=-1.9+tt*5.6;rr=(1-tt)*2.55*Math.sqrt(Math.random())+0.04;aa=tt*28+Math.random()*6.28}
+      if(i>N-110){treePos[i*3]=(Math.random()-.5)*.30;treePos[i*3+1]=-2.55+Math.random()*.75;treePos[i*3+2]=(Math.random()-.5)*.30}
+      else{treePos[i*3]=Math.cos(aa)*rr;treePos[i*3+1]=yy;treePos[i*3+2]=Math.sin(aa)*rr}
+      var th=Math.random()*Math.PI*2,ph=Math.acos(2*Math.random()-1),rad=3.2+Math.random()*5.2;
+      starPos[i*3]=Math.sin(ph)*Math.cos(th)*rad;starPos[i*3+1]=Math.cos(ph)*rad*0.74+1.2;starPos[i*3+2]=Math.sin(ph)*Math.sin(th)*rad-1.6;
+      var cc=isGarland?palette[Math.random()<0.5?2:4]:pickColor();
+      colArr[i*3]=cc[0];colArr[i*3+1]=cc[1];colArr[i*3+2]=cc[2];
+      sizeArr[i]=isGarland?(2.1+Math.random()*1.1):(Math.random()<0.06?(2.5+Math.random()*1.4):(1.0+Math.random()*1.05));
+      phaseArr[i]=Math.random()*6.283;
+    }
+    curPos.set(treePos);
+    geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(curPos,3));
+    geo.setAttribute('color',new THREE.BufferAttribute(colArr,3));
+    geo.setAttribute('aColor',new THREE.BufferAttribute(colArr,3));
+    geo.setAttribute('aSize',new THREE.BufferAttribute(sizeArr,1));
+    geo.setAttribute('aPhase',new THREE.BufferAttribute(phaseArr,1));
+    mat=glowMaterial(glowTex,0.92);
+    points=new THREE.Points(geo,mat);scene.add(points);
+    // halo pass REMOVED: a second additive pass over the same 9k points blew the
+    // whole frame to white on real phones, especially at 99% scatter. The single
+    // soft glow texture above is enough sparkle on the dark background.
+    halo=null;
+    // ---- big glowing baubles / floating bubbles ----
+    ornTree=new Float32Array(ornN*3);ornStar=new Float32Array(ornN*3);ornCur=new Float32Array(ornN*3);ornCol=new Float32Array(ornN*3);ornSize=new Float32Array(ornN);ornPhase=new Float32Array(ornN);
+    var ornPal=[[1,0.22,0.32],[1,0.78,0.25],[0.25,0.85,1],[1,0.45,0.75],[0.45,1,0.62],[0.66,0.52,1],[1,0.96,0.80]];
+    for(var j=0;j<ornN;j++){
+      var t2=Math.pow(Math.random(),0.8),a2=Math.random()*6.283,r2=(1-t2)*2.45+0.18;
+      ornTree[j*3]=Math.cos(a2)*r2;ornTree[j*3+1]=-1.85+t2*5.4;ornTree[j*3+2]=Math.sin(a2)*r2;
+      var th2=Math.random()*6.283,ph2=Math.random()*3.14,rad2=2.8+Math.random()*4.6;
+      ornStar[j*3]=Math.sin(ph2)*Math.cos(th2)*rad2;ornStar[j*3+1]=Math.cos(ph2)*rad2*0.7+1.4+Math.random()*0.8;ornStar[j*3+2]=Math.sin(ph2)*Math.sin(th2)*rad2-1.2;
+      var oc=ornPal[j%ornPal.length];ornCol[j*3]=oc[0];ornCol[j*3+1]=oc[1];ornCol[j*3+2]=oc[2];
+      ornSize[j]=4.2+Math.random()*3.4;ornPhase[j]=Math.random()*6.283;
+    }
+    ornCur.set(ornTree);
+    ornGeo=new THREE.BufferGeometry();
+    ornGeo.setAttribute('position',new THREE.BufferAttribute(ornCur,3));
+    ornGeo.setAttribute('aColor',new THREE.BufferAttribute(ornCol,3));
+    ornGeo.setAttribute('aSize',new THREE.BufferAttribute(ornSize,1));
+    ornGeo.setAttribute('aPhase',new THREE.BufferAttribute(ornPhase,1));
+    ornMat=glowMaterial(bubbleTex,0.9);
+    ornPoints=new THREE.Points(ornGeo,ornMat);scene.add(ornPoints);
+    // ---- ambient stardust (always floating, denser in scatter mode) ----
+    var dustN=PERF.dust,dPos=new Float32Array(dustN*3),dCol=new Float32Array(dustN*3),dSize=new Float32Array(dustN),dPhase=new Float32Array(dustN);
+    for(var d=0;d<dustN;d++){dPos[d*3]=(Math.random()-.5)*11;dPos[d*3+1]=(Math.random()-.5)*10+1.2;dPos[d*3+2]=-3+Math.random()*3.5;var dc=palette[Math.floor(Math.random()*palette.length)];dCol[d*3]=dc[0];dCol[d*3+1]=dc[1];dCol[d*3+2]=dc[2];dSize[d]=0.75+Math.random()*1.15;dPhase[d]=Math.random()*6.283}
+    dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(dPos,3));dustGeo.setAttribute('aColor',new THREE.BufferAttribute(dCol,3));dustGeo.setAttribute('aSize',new THREE.BufferAttribute(dSize,1));dustGeo.setAttribute('aPhase',new THREE.BufferAttribute(dPhase,1));
+    dustMat=glowMaterial(glowTex,0.6);dustPoints=new THREE.Points(dustGeo,dustMat);scene.add(dustPoints);
+    // ---- tree-top star: dense golden burst + cross flare sprite ----
+    var starGeo=new THREE.BufferGeometry();var sp=[],sc2=[],ss=[],sph=[];
+    for(var s2=0;s2<520;s2++){var sr=Math.pow(Math.random(),1.8)*0.62;var sa=Math.random()*6.283;sp.push(Math.cos(sa)*sr,3.92+Math.sin(sa)*sr*0.9,(Math.random()-.5)*.3);sc2.push(1,0.84+Math.random()*0.14,0.35);ss.push(1.2+Math.random()*1.9);sph.push(Math.random()*6.283)}
+    starGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(sp),3));
+    starGeo.setAttribute('aColor',new THREE.BufferAttribute(new Float32Array(sc2),3));
+    starGeo.setAttribute('aSize',new THREE.BufferAttribute(new Float32Array(ss),1));
+    starGeo.setAttribute('aPhase',new THREE.BufferAttribute(new Float32Array(sph),1));
+    star=new THREE.Points(starGeo,glowMaterial(glowTex,1.1));scene.add(star);
+    var flare=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffd94d,transparent:true,opacity:0.42,blending:THREE.AdditiveBlending,depthWrite:false}));
+    flare.position.set(0,3.92,0);flare.scale.set(1.3,1.3,1);flare.name='topFlare';scene.add(flare);
+  }catch(e){USE_THREE=false;FB=FB||{ctx:canvas.getContext('2d'),parts:[]}}
+}
+resize();
+var frameCount=0,slowFrames=0,degraded=false;
+function animate(){
+  requestAnimationFrame(animate);
+  var frameStart=performance.now();
+  state.morph+=(state.target-state.morph)*0.045;
+  if(Math.abs(state.target-state.morph)<0.002)state.morph=state.target;
+  // continuous size: hand openness (or touch pinch) -> tree scale, smoothed so it doesn't jitter
+  state.treeScale+=(state.targetScale-state.treeScale)*0.08;
+  if(Math.abs(state.targetScale-state.treeScale)<0.002)state.treeScale=state.targetScale;
+  // if no hand / touch for a while, ease back toward natural size
+  if(!state.handPresent&&Date.now()-state.handSeenAt>2600){state.targetScale+=(1-state.targetScale)*0.012}
+  var m=state.morph,e=m*m*(3-2*m);
+  var tNow=frameStart*0.001;
+  if(USE_THREE&&renderer){
+    for(var i=0;i<N*3;i++){curPos[i]=treePos[i]*(1-e)+starPos[i]*e}
+    geo.attributes.position.needsUpdate=true;
+    if(ornGeo){for(var j2=0;j2<ornN*3;j2++){ornCur[j2]=ornTree[j2]*(1-e)+ornStar[j2]*e}ornGeo.attributes.position.needsUpdate=true}
+    rotY+=0.0042;points.rotation.y=rotY;if(halo)halo.rotation.y=rotY;if(ornPoints){ornPoints.rotation.y=rotY*0.92}if(dustPoints){dustPoints.rotation.y=rotY*0.18}
+    // apply continuous scale around tree centre (y≈0.7) so the tree grows/shrinks in place, not from the floor
+    var sc=state.treeScale,scEff=1+(sc-1)*(1-e*0.55),cy=0.7,offY=cy*(1-scEff);
+    points.scale.set(scEff,scEff,scEff);points.position.y=offY;
+    if(halo){halo.scale.set(scEff,scEff,scEff);halo.position.y=offY}
+    if(ornPoints){ornPoints.scale.set(scEff,scEff,scEff);ornPoints.position.y=offY}
+    if(star){star.scale.set(scEff,scEff,scEff);star.position.y=offY;star.rotation.y=rotY*1.5;star.visible=e<0.94;var fl=scene.getObjectByName('topFlare');if(fl){fl.position.y=3.92*scEff+offY;fl.material.opacity=(1-e)*(0.36+0.09*Math.sin(tNow*3.2));var fs=(1.15+0.2*Math.sin(tNow*3.2))*scEff;fl.scale.set(fs,fs,1);fl.visible=e<0.94}}
+    // exposure guard: pull brightness down a little as scatter rises so dense
+    // overlaps can never blow out to white — kept mild (0.30) so the scattered
+    // starfield stays bright and clearly visible, unlike the old 0.5 cut
+    var exposure=1-e*0.30;
+    for(var mi=0;mi<shaderMats.length;mi++){shaderMats[mi].uniforms.uTime.value=tNow;shaderMats[mi].uniforms.uBoost.value=shaderMats[mi].userData.baseBoost*exposure}
+    renderer.render(scene,camera3);
+    // adaptive: if consistently slow, drop pixel ratio once to keep it smooth on phones
+    frameCount++;if(!degraded&&frameCount>90){if(performance.now()-frameStart>26)slowFrames++;else slowFrames=Math.max(0,slowFrames-1);if(slowFrames>45){degraded=true;PERF.pr=Math.max(1,PERF.pr*0.75);renderer.setPixelRatio(PERF.pr);for(var mj=0;mj<shaderMats.length;mj++)shaderMats[mj].uniforms.uPR.value=PERF.pr;if(halo)halo.visible=false}}
+  }else if(FB){
+    // Canvas2D fallback: tree cone <-> full-screen starfield
+    if(!FB.parts.length){var fpal2=['#2eff8f','#00e676','#ffd94d','#ff3d5a','#ff6ec7','#38bdf8','#a78bfa','#fff3b0'];for(var fi2=0;fi2<3000;fi2++){var ft2=Math.pow(Math.random(),0.7);FB.parts.push({tx:(Math.random()-.5)*(1-ft2)*0.62,ty:0.16+ft2*0.62,sx:Math.random(),sy:Math.random(),c:fpal2[Math.random()<0.42?Math.floor(Math.random()*2):Math.floor(Math.random()*fpal2.length)],r:0.8+Math.random()*2.6,ph:Math.random()*6.28,big:Math.random()<0.06})}}
+    var ctx=FB.ctx,W=canvas.width,H=canvas.height;ctx.clearRect(0,0,W,H);
+    var tnow=Date.now()*0.001;
+    // trunk + top star in tree mode
+    if(e<0.9){ctx.fillStyle='rgba(245,200,107,'+(1-e)+')';ctx.beginPath();ctx.arc(W/2,H*0.155,7+3*Math.sin(tnow*3),0,6.29);ctx.fill()}
+    FB.parts.forEach(function(pt){
+      var sway=Math.sin(tnow*0.9+pt.ph)*0.006;
+      var xTree=(0.5+pt.tx+sway)*W, yTree=(0.82-pt.ty*0.95)*H+ (pt.ty*H*0.18);
+      // tree y: map ty 0.16..0.78 to top..bottom
+      yTree=H*(0.86-pt.ty*0.82);
+      var xStar=pt.sx*W, yStar=pt.sy*H;
+      xTree=W*0.5+(xTree-W*0.5)*state.treeScale; yTree=H*0.48+(yTree-H*0.48)*state.treeScale;
+      var x=xTree*(1-e)+xStar*e, y=yTree*(1-e)+yStar*e;
+      var tw=0.45+0.55*Math.abs(Math.sin(tnow*2.6+pt.ph)*Math.sin(tnow*1.4+pt.ph*1.7));
+      ctx.globalAlpha=0.55+tw*0.45;
+      if(pt.big){ctx.shadowColor=pt.c;ctx.shadowBlur=10}else ctx.shadowBlur=0;
+      ctx.fillStyle=pt.c;ctx.beginPath();ctx.arc(x,y,pt.big?pt.r*2.8:pt.r*1.6,0,6.29);ctx.fill();
+    });
+    ctx.shadowBlur=0;
+    ctx.globalAlpha=1;
+  }
+  setMorphLabel();
+}
+animate();
+/* snow */
+var sctx=$('snowCanvas').getContext('2d'),flakes=[];for(var f=0;f<PERF.snow;f++)flakes.push({x:Math.random(),y:Math.random(),r:1+Math.random()*2.4,s:0.0006+Math.random()*0.0014,d:Math.random()*6.28});
+(function snow(){requestAnimationFrame(snow);var w=$('snowCanvas').width,h=$('snowCanvas').height;if(!w)return;sctx.clearRect(0,0,w,h);sctx.fillStyle='rgba(255,255,255,.85)';flakes.forEach(function(fl){fl.y+=fl.s;fl.x+=Math.sin(fl.d+=0.01)*0.0004;if(fl.y>1){fl.y=0;fl.x=Math.random()}sctx.beginPath();sctx.arc(fl.x*w,fl.y*h,fl.r,0,6.29);sctx.fill()})})();
+
+/* ---------- morph actions ---------- */
+function scatter(){state.target=1;syncDock();toast('🖐 张手散开 · 星星铺满天')}
+function gather(){state.target=0;syncDock();toast('🤏 捏合聚回 · 星空变回圣诞树')}
+function syncDock(){$('btnScatter').classList.toggle('active',state.target===1);$('btnGather').classList.toggle('active',state.target===0)}
+$('btnScatter').addEventListener('click',scatter);
+$('btnGather').addEventListener('click',gather);
+syncDock();
+
+/* ---------- photo cards ---------- */
+function openPhoto(idx){
+  state.photoIdx=idx;var p=PHOTOS[idx];
+  document.querySelectorAll('.photo-card').forEach(function(el){el.classList.remove('grabbed')});
+  var card=document.querySelector('.photo-card[data-photo="'+idx+'"]');if(card)card.classList.add('grabbed');
+  if(state.uploadedSrc&&idx===0){$('photoBig').src=state.uploadedSrc;$('photoBig').style.display='block';$('photoVisual').style.display='none'}
+  else{$('photoBig').style.display='none';$('photoVisual').style.display='grid';$('photoVisual').textContent=p.icon}
+  $('photoTitle').textContent=p.title;$('photoDesc').textContent=p.desc;
+  if(idx===2){$('photoDesc').textContent='这张卡片连着礼物盒：'+state.gift+' —— 点下方「开礼物」也可以直接打开。'}
+  $('photoModal').classList.add('open');
+}
+document.querySelectorAll('.photo-card').forEach(function(el){el.addEventListener('click',function(){openPhoto(parseInt(el.getAttribute('data-photo'),10))})});
+function grabNext(){var n=(state.photoIdx+1)%3;toast('✊ 捏取成功 · 抓到了照片卡片');setTimeout(function(){openPhoto(n)},260)}
+$('btnGrab').addEventListener('click',grabNext);
+$('btnUpload').addEventListener('click',function(){$('photoUpload').click()});
+$('photoUpload').addEventListener('change',function(){
+  var file=this.files&&this.files[0];if(!file)return;var r=new FileReader();
+  r.onload=function(){state.uploadedSrc=r.result;var c=document.querySelector('.pc1');c.innerHTML='';var im=document.createElement('img');im.src=r.result;im.alt='买家上传的照片';c.appendChild(im);var lb=document.createElement('span');lb.textContent='我们的照片';c.appendChild(lb);toast('照片已放上卡片，点它放大看')};r.readAsDataURL(file);
+});
+
+/* ---------- gift ---------- */
+document.querySelectorAll('.gift-opt').forEach(function(el){el.addEventListener('click',function(){document.querySelectorAll('.gift-opt').forEach(function(x){x.classList.remove('sel')});el.classList.add('sel');state.gift=el.getAttribute('data-gift');state.giftDesc=el.getAttribute('data-desc');$('pcGiftLabel').textContent=state.gift})});
+function openGift(){$('giftTitle').textContent=state.gift;$('giftDesc').textContent=state.giftDesc;$('giftFrom').textContent='—— 来自 '+state.from+' · 送给 '+state.name;$('giftEmoji').textContent='🎁';$('giftModal').classList.add('open');setTimeout(function(){$('giftEmoji').textContent='✨'},450)}
+$('btnGift').addEventListener('click',openGift);
+$('btnPreviewGift').addEventListener('click',function(){window.scrollTo({top:0,behavior:'smooth'});setTimeout(openGift,450)});
+document.querySelectorAll('[data-close]').forEach(function(b){b.addEventListener('click',function(){b.closest('.modal').classList.remove('open')})});
+document.querySelectorAll('.modal').forEach(function(m){m.addEventListener('click',function(e){if(e.target===m)m.classList.remove('open')})});
+
+/* ---------- touch fallback: two-finger pinch / spread on canvas ---------- */
+var pointers={},pinchDist0=null,morph0=0,pinchScale0=1;
+canvas.addEventListener('pointerdown',function(e){pointers[e.pointerId]={x:e.clientX,y:e.clientY};if(Object.keys(pointers).length===2){var ps=Object.values(pointers);pinchDist0=Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y);morph0=state.target;pinchScale0=state.targetScale}});
+canvas.addEventListener('pointermove',function(e){if(!pointers[e.pointerId])return;pointers[e.pointerId]={x:e.clientX,y:e.clientY};if(pinchDist0&&Object.keys(pointers).length===2){var ps=Object.values(pointers);var d=Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y);var ratio=d/Math.max(30,pinchDist0);
+  // continuous: finger distance directly sizes the tree, same as hand openness
+  state.targetScale=Math.max(0.6,Math.min(1.5,pinchScale0*ratio));
+  state.handOpen=Math.max(0,Math.min(1,(state.targetScale-0.62)/0.83));
+  state.handPresent=true;state.handSeenAt=Date.now();
+  if(ratio>1.55)scatter();else if(ratio<0.62)gather();else if(state.target===1&&ratio<1.05)gather()}});
+function clearP(e){delete pointers[e.pointerId];if(Object.keys(pointers).length<2){pinchDist0=null;state.handPresent=false}}
+canvas.addEventListener('pointerup',clearP);canvas.addEventListener('pointercancel',clearP);
+var tapT=0;canvas.addEventListener('click',function(){var now=Date.now();if(now-tapT<340){state.target===0?scatter():gather()}tapT=now});
+
+/* ---------- music: WebAudio Jingle Bells snippet ---------- */
+var actx=null,playing=false,musicTimer=null;
+var NOTES={E:659.25,G:783.99,C:523.25,D:587.33,F:698.46,A:880,B:987.77};
+var MELODY=[['E',.32],['E',.32],['E',.64],['E',.32],['E',.32],['E',.64],['E',.32],['G',.32],['C',.48],['D',.16],['E',1.2],['F',.32],['F',.32],['F',.48],['F',.16],['F',.32],['E',.32],['E',.32],['E',.16],['E',.16],['E',.32],['D',.32],['D',.32],['E',.32],['D',.64],['G',.64]];
+function playMelody(){if(!actx)return;var idx=0;function next(){if(!playing)return;var n=MELODY[idx%MELODY.length];idx++;var o=actx.createOscillator(),g=actx.createGain();o.type='triangle';o.frequency.value=NOTES[n[0]];g.gain.setValueAtTime(0.0001,actx.currentTime);g.gain.exponentialRampToValueAtTime(0.16,actx.currentTime+0.03);g.gain.exponentialRampToValueAtTime(0.0001,actx.currentTime+n[1]*0.95);o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+n[1]);musicTimer=setTimeout(next,n[1]*1000)}next()}
+$('btnMusic').addEventListener('click',function(){
+  if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();
+  if(actx.state==='suspended')actx.resume();
+  playing=!playing;this.textContent=playing?'♪ 暂停音乐':'♪ 播放音乐';
+  if(playing)playMelody();else clearTimeout(musicTimer);
+});
+
+/* ---------- front camera + MediaPipe Hands ---------- */
+var camOn=false,handsObj=null,mpCamera=null,pinchStable=0,lastPinchAt=0;
+function classify(lm){
+  // fingers extended: tip above pip (y smaller) for index/middle/ring/pinky
+  var pairs=[[8,6],[12,10],[16,14],[20,18]],ext=0;
+  pairs.forEach(function(p){if(lm[p[0]].y<lm[p[1]].y-0.02)ext++});
+  var pinch=Math.hypot(lm[4].x-lm[8].x,lm[4].y-lm[8].y);
+  // continuous openness 0..1: how wide the hand is spread, normalised by hand
+  // size (wrist -> middle-finger knuckle) so distance from camera doesn't matter.
+  // Fist: thumb-pinky close, fingertips near palm -> ~0. Open palm: wide -> ~1.
+  function d(a,b){return Math.hypot(lm[a].x-lm[b].x,lm[a].y-lm[b].y)}
+  var handSize=Math.max(0.04,d(0,9));
+  var spreadTP=d(4,20)/handSize;           // thumb tip to pinky tip
+  var spreadIP=d(8,20)/handSize;           // index tip to pinky tip
+  var avgTip=(d(0,8)+d(0,12)+d(0,16)+d(0,20))/4/handSize; // fingertips away from wrist
+  var raw=spreadTP*0.42+avgTip*0.38+spreadIP*0.20;
+  var openness=Math.max(0,Math.min(1,(raw-0.92)/1.18));
+  return {ext:ext,pinch:pinch,openness:openness};
+}
+$('btnCamera').addEventListener('click',async function(){
+  if(camOn){location.reload();return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('这个浏览器不支持摄像头，已切触摸模式');return}
+  if(typeof Hands==='undefined'){toast('手势库没加载成功，用下方触摸按钮玩');return}
+  try{
+    var stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
+    var video=$('camPreview');video.srcObject=stream;video.style.display='block';$('camLabel').style.display='block';await video.play();
+    handsObj=new Hands({locateFile:function(f){return 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/'+f}});
+    handsObj.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:0.6,minTrackingConfidence:0.5});
+    handsObj.onResults(function(res){
+      if(!res.multiHandLandmarks||!res.multiHandLandmarks.length){pinchStable=0;state.handPresent=false;return}
+      var c=classify(res.multiHandLandmarks[0]);
+      var now2=Date.now();
+      state.handPresent=true;state.handSeenAt=now2;
+      // smooth openness, then map it straight onto tree size: hand opens wider
+      // -> tree grows (up to ~145%); hand closes -> tree shrinks (down to ~62%)
+      state.handOpen+=(c.openness-state.handOpen)*0.35;
+      state.targetScale=0.62+state.handOpen*0.83;
+      if(c.pinch<0.055){
+        // pinch: gather + grab photo (debounced); openness is low so tree is small too
+        if(state.target!==0)gather();
+        pinchStable++;
+        if(pinchStable>10&&now2-lastPinchAt>3500){lastPinchAt=now2;pinchStable=0;grabNext()}
+      }else if(c.openness>0.86&&c.ext>=4){pinchStable=0;if(state.target!==1)scatter()}
+      else if(c.openness<0.28||c.ext<=1){pinchStable=0;if(state.target!==0)gather()}
+      else if(state.target===1&&c.openness<0.62){pinchStable=0;gather()}
+      else pinchStable=0;
+    });
+    if(typeof Camera!=='undefined'){
+      mpCamera=new Camera(video,{onFrame:async function(){await handsObj.send({image:video})},width:640,height:480});mpCamera.start();
+    }else{
+      (async function loop(){if(video.readyState>=2)await handsObj.send({image:video});requestAnimationFrame(loop)})();
+    }
+    camOn=true;this.textContent='📷 摄像头开着 · 点此关闭重开';toast('前置摄像头已开：手张多大，树就多大');
+  }catch(err){toast('摄像头没打开（权限被拒），用触摸按钮照样玩')}
+});
+
+/* ---------- version switch ---------- */
+function setVersion(v){
+  state.version=v;
+  $('verBasic').classList.toggle('on',v==='basic');$('verPro').classList.toggle('on',v==='pro');
+  var locked=v==='basic';
+  $('customSec').classList.toggle('locked',locked);
+  document.querySelectorAll('.photo-card').forEach(function(el,i){el.style.display=(locked&&i>0)?'none':''});
+  $('verNote').textContent=locked?'当前是 1.99 基础版演示：只有圣诞树、手势散开/聚回、雪花和音乐；人名、照片、礼物是定制版功能。':'当前是 6.99 定制版演示：人名、祝福语、照片卡片、礼物开盒、音乐全部解锁。';
+  if(locked)toast('已切到 1.99 基础版');else toast('已切到 6.99 定制版 · 主推');
+}
+$('verBasic').addEventListener('click',function(){setVersion('basic')});
+$('verPro').addEventListener('click',function(){setVersion('pro')});
+document.querySelectorAll('[data-goto-basic]').forEach(function(b){b.addEventListener('click',function(){setVersion('basic');window.scrollTo({top:0,behavior:'smooth'})})});
+document.querySelectorAll('[data-goto-pro]').forEach(function(b){b.addEventListener('click',function(){setVersion('pro');window.scrollTo({top:0,behavior:'smooth'})})});
+if(state.version==='basic')setVersion('basic');
+})();
+</script>
+</body>
+</html>
